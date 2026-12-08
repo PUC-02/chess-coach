@@ -3,61 +3,63 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Chess Coach - AI quan sát và hướng dẫn</title>
+  <title>Chess Coach</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
 <header>
-  <h1>♞ Chess Coach</h1>
-  <p>AI quan sát nước đi hiện tại và gợi ý nước tiếp theo kèm giải thích</p>
+  <div class="brand">
+    <span class="logo">♞</span>
+    <div>
+      <h1>Chess Coach</h1>
+      <p>Phân tích trực tiếp · Gợi ý nước đi · Sửa lỗi tư duy</p>
+    </div>
+  </div>
 </header>
 
 <main>
-  <section class="board-panel">
-    <div class="board-wrap">
+  <section class="board-card">
+    <div class="board-frame">
       <div id="board"></div>
     </div>
 
-    <div class="controls">
-      <label>
-        Mức máy
-        <select id="level">
-          <option value="1">1500 - Người mới</option>
-          <option value="2">1800 - Cơ bản</option>
-          <option value="3">2200 - Trung cấp</option>
-          <option value="4">2600 - Nâng cao</option>
-          <option value="5">3000+ - Engine mạnh</option>
-        </select>
-      </label>
+    <div class="toolbar">
+      <select id="level" aria-label="Mức máy">
+        <option value="1">Level 1 · 1500</option>
+        <option value="2">Level 2 · 1800</option>
+        <option value="3">Level 3 · 2200</option>
+        <option value="4">Level 4 · 2600</option>
+        <option value="5">Level 5 · 3000+</option>
+      </select>
 
-      <label>
-        Bạn cờ
-        <select id="playerColor">
-          <option value="w">Trắng</option>
-          <option value="b">Đen</option>
-        </select>
-      </label>
+      <select id="playerColor" aria-label="Màu cờ">
+        <option value="w">Bạn cờ Trắng</option>
+        <option value="b">Bạn cờ Đen</option>
+      </select>
 
-      <button id="newGame">Ván mới</button>
+      <button id="newGame" class="primary">Ván mới</button>
       <button id="undo">Đi lại</button>
     </div>
 
-    <div id="status">Trắng đi trước</div>
+    <div id="status" class="status">Trắng đi trước</div>
   </section>
 
-  <section class="coach-panel">
-    <h2>🧠 AI Coach đang quan sát</h2>
-    <div id="coachMessage">
-      Hãy mở bằng e4 hoặc d4 để đấu tranh trung tâm.
-      Sau đó phát triển Mã/Tượng và nhập thành sớm.
+  <section class="coach-card">
+    <div class="coach-head">
+      <span class="pulse"></span>
+      <h2>AI đang phân tích</h2>
     </div>
 
-    <h3>Các nước tiếp theo AI đề xuất</h3>
-    <div id="suggestions"></div>
+    <div id="coachMessage" class="coach-message">
+      Bắt đầu bằng e4 hoặc d4 để tranh trung tâm.
+    </div>
 
-    <h3>Lịch sử nước đi</h3>
-    <div id="moves"></div>
+    <div class="section-title">Nước đi đề xuất</div>
+    <div id="suggestions" class="suggestions"></div>
+
+    <div class="section-title">Diễn biến</div>
+    <div id="moves" class="moves"></div>
   </section>
 </main>
 
