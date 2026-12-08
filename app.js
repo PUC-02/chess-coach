@@ -3,6 +3,7 @@ const game = new Chess();
 let selected = null;
 let playerColor = "w";
 let busy = false;
+let aiThinking = false;
 
 const boardEl = document.getElementById("board");
 const statusEl = document.getElementById("status");
@@ -12,6 +13,8 @@ const suggestionsEl = document.getElementById("suggestions");
 const evalWhiteEl = document.getElementById("evalWhite");
 const evalTextEl = document.getElementById("evalText");
 const moveBadgeEl = document.getElementById("moveBadge");
+const askAIButton = document.getElementById("askAI");
+const aiLoadingEl = document.getElementById("aiLoading");
 
 const glyphs = {
   k: "♚",
@@ -224,6 +227,7 @@ function makeMove(move) {
   render();
   logMove(move.san);
   showMoveBadge(move, loss, colorBefore);
+  clearSuggestions();
 
   if (game.game_over()) {
     coach(
@@ -232,7 +236,6 @@ function makeMove(move) {
         : "Ván kết thúc."
     );
 
-    clearSuggestions();
     return;
   }
 
@@ -240,8 +243,6 @@ function makeMove(move) {
     busy = true;
     coach("AI đang suy nghĩ...");
     setTimeout(botMove, 80);
-  } else {
-    updateLiveCoach();
   }
 }
 
@@ -429,53 +430,356 @@ function evaluate() {
   return game.turn() === "w" ? score : -score;
 }
 
-function updateLiveCoach() {
-  const color = game.turn();
-  const legalMoves = game.moves({ verbose: true });
+function askAI() {
+  if (aiThinking || busy || game.game_over()) return;
 
-  if (!legalMoves.length) {
-    clearSuggestions();
-    return;
+  aiThinking = true;
+  aiLoadingEl.classList.remove("hidden");
+  coach("AI đang phân tích thế cờ...");
+  clearSuggestions();
+
+  setTimeout(() => {
+    const color = game.turn();
+    const legalMoves = game.moves({ verbose: true });
+
+    if (!legalMoves.length) {
+      aiLoadingEl.classList.add("hidden");
+      aiThinking = false;
+      return;
+    }
+
+    const quick = legalMoves.map(move => {
+      game.move(move);
+
+      const score = -search(1, -Infinity, Infinity);
+
+      game.undo();
+
+      return {
+        move,
+        score
+      };
+    });
+
+    quick.sort((a, b) => b.score - a.score);
+
+    const topCandidates = quick.slice(0, 6);
+
+    const candidates = topCandidates.map(item => {
+      game.move(item.move);
+
+      const score = -search(2, -Infinity, Infinity);
+      const reason = buildReason(item.move, color);
+
+      game.undo();
+
+      return {
+        move: item.move,
+        score,
+        reason
+      };
+    });
+
+    candidates.sort((a, b) => b.score - a.score);
+
+    const top = candidates.slice(0, 3);
+
+    renderSuggestions(top);
+
+    coach(
+      `Nước ưu tiên: ${top[0].move.san} — ${top[0].reason}.`
+    );
+
+    aiLoadingEl.classList.add("hidden");
+    aiThinking = false;
+  }, 700);
+}
+
+function buildReason(move, color) {
+  const tags = [];
+
+  if (move.captured) {
+    tags.push(`Ăn ${pieceName(move.captured)}`);
   }
 
-  const quick = legalMoves.map(move => {
-    game.move(move);
+  if (game.in_check()) {
+    tags.push("Tạo chiếu");
+  }
 
-    const score = -search(1, -Infinity, Infinity);
+  if (move.promotion) {
+    tags.push("Phong cấp");
+  }
 
-    game.undo();
+  if (move.flags.includes("k") || move.flags.includes("q")) {
+    tags.push("Nhập thành");
+  }
 
-    return {
-      move,
-      score
-    };
+  if (centerSquares.includes(move.to)) {
+    tags.push("Kiểm soát trung tâm");
+  }
+
+  if (developmentSquares.includes(move.to)) {
+    tags.push("Phát triển quân");
+  }
+
+  if (move.piece === "q" && game.history().length < 8) {
+    tags.push("Hậu ra sớm");
+  }
+
+  if (!tags.length) {
+    tags.push("Cải thiện thế cờ");
+  }
+
+  return tags.slice(0, 2).join(" · ");
+}
+
+function renderSuggestions(top) {
+  suggestionsEl.innerHTML = "";
+
+  top.forEach((item, index) => {
+    const element = document.createElement("div");
+    element.className = "suggestion";
+
+    element.innerHTML = `
+      <div class="suggestion-main">
+        <div class="suggestion-move">
+          ${index + 1}. ${item.move.san}
+        </div>
+        <div class="suggestion-reason">
+          ${item.reason}
+        </div>
+      </div>
+      <div class="suggestion-score">
+        ${formatScore(item.score)}
+      </div>
+    `;
+
+    element.onclick = () => makeMove(item.move);
+
+    suggestionsEl.appendChild(element);
   });
+}
 
-  quick.sort((a, b) => b.score - a.score);
+function clearSuggestions() {
+  suggestionsEl.innerHTML = "";
+}
 
-  const topCandidates = quick.slice(0, 8);
+function updateEvalBar() {
+  const turn = game.turn();
+  const score = evaluate();
+  const whiteScore = turn === "w" ? score : -score;
 
-  const candidates = topCandidates.map(item => {
-    game.move(item.move);
+  const percent = 50 + Math.max(-45, Math.min(45, whiteScore / 22));
 
-    const score = -search(2, -Infinity, Infinity);
-    const reason = buildReason(item.move, color);
+  evalWhiteEl.style.width = `${percent}%`;
 
-    game.undo();
+  evalTextEl.textContent =
+    whiteScore > 0 ? `+${(whiteScore / 100).toFixed(2)}` :
+    whiteScore < 0 ? (whiteScore / 100).toFixed(2) : "0.00";
+}
 
+function showMoveBadge(move, loss, color) {
+  const result = classifyMove(move, loss, color);
+
+  moveBadgeEl.className = `move-badge ${result.className}`;
+  moveBadgeEl.textContent = `${result.label} · ${result.reason}`;
+  moveBadgeEl.classList.remove("hidden");
+
+  setTimeout(() => {
+    moveBadgeEl.classList.add("hidden");
+  }, 4200);
+}
+
+function classifyMove(move, loss, color) {
+  const isSacrifice = isSacrificeMove(move, color);
+
+  const isTactical =
+    game.in_check() ||
+    move.captured ||
+    move.promotion ||
+    move.flags.includes("k") ||
+    move.flags.includes("q");
+
+  if (isSacrifice && loss <= 30) {
     return {
-      move: item.move,
-      score,
-      reason
+      className: "badge-brilliant",
+      label: "Thiên tài‼️",
+      reason: "Thí quân có mục đích"
     };
-  });
+  }
 
-  candidates.sort((a, b) => b.score - a.score);
+  if (loss <= 10 && isTactical) {
+    return {
+      className: "badge-great",
+      label: "Tuyệt vời👍",
+      reason: tacticalReason(move)
+    };
+  }
 
-  const top = candidates.slice(0, 3);
+  if (loss <= 10) {
+    return {
+      className: "badge-best",
+      label: "Tốt nhất⭐",
+      reason: "Lựa chọn tối ưu"
+    };
+  }
 
-  renderSuggestions(top);
-  coach(`Nước ưu tiên: ${top[0].move.san} — ${top[0].reason}.`);
+  if (loss <= 30) {
+    return {
+      className: "badge-good",
+      label: "Tuyệt vời❗",
+      reason: "Rất mạnh"
+    };
+  }
+
+  if (loss <= 70) {
+    return {
+      className: "badge-good",
+      label: "Chuẩn ✅",
+      reason: "Nước ổn"
+    };
+  }
+
+  if (loss <= 140) {
+    return {
+      className: "badge-inaccuracy",
+      label: "Chưa chính xác⁉️",
+      reason: "Bỏ lỡ phương án tốt hơn"
+    };
+  }
+
+  if (loss <= 280) {
+    return {
+      className: "badge-mistake",
+      label: "Sai lầm❓",
+      reason: "Thế cờ xấu đi"
+    };
+  }
+
+  return {
+    className: "badge-blunder",
+    label: "Nhảm❓❓",
+    reason: lossReason(move)
+  };
+}
+
+function tacticalReason(move) {
+  if (game.in_check()) return "Tạo chiếu";
+  if (move.promotion) return "Phong cấp";
+  if (move.captured) return `Ăn ${pieceName(move.captured)}`;
+  if (move.flags.includes("k") || move.flags.includes("q")) return "Nhập thành";
+
+  return "Tạo đe dọa";
+}
+
+function lossReason(move) {
+  if (move.captured) {
+    return `Mất ${pieceName(move.captured)}`;
+  }
+
+  if (game.in_check()) {
+    return "Mở đường Vua";
+  }
+
+  return "Mất ưu thế lớn";
+}
+
+function isSacrificeMove(move, color) {
+  if (!move.captured) return false;
+
+  const gained = pieceValues[move.captured] || 0;
+
+  if (gained < 300) return false;
+
+  game.move(move);
+
+  const attacked = game.moves({
+    verbose: true
+  }).some(candidate => candidate.to === move.to);
+
+  game.undo();
+
+  return attacked;
+}
+
+function pieceName(type) {
+  const names = {
+    p: "Tốt",
+    n: "Mã",
+    b: "Tượng",
+    r: "Xe",
+    q: "Hậu",
+    k: "Vua"
+  };
+
+  return names[type] || "quân";
+}
+
+function formatScore(score) {
+  const value = score / 100;
+
+  if (value > 0) return `+${value.toFixed(2)}`;
+  if (value < 0) return value.toFixed(2);
+
+  return "0.00";
+}
+
+function coach(text) {
+  coachEl.textContent = text;
+}
+
+function logMove(san) {
+  const moveElement = document.createElement("div");
+  moveElement.textContent = `${game.history().length}. ${san}`;
+  movesEl.prepend(moveElement);
+}
+
+function updateStatus() {
+  if (game.in_checkmate()) {
+    statusEl.textContent =
+      (game.turn() === "w" ? "Đen" : "Trắng") + " chiếu hết!";
+  } else if (game.in_draw()) {
+    statusEl.textContent = "Hòa!";
+  } else {
+    statusEl.textContent =
+      (game.turn() === "w" ? "Trắng" : "Đen") + " đi" +
+      (game.in_check() ? " · Chiếu" : "");
+  }
+}
+
+function newGame() {
+  game.reset();
+  selected = null;
+  busy = false;
+  aiThinking = false;
+  movesEl.innerHTML = "";
+  clearSuggestions();
+  aiLoadingEl.classList.add("hidden");
+
+  playerColor = document.getElementById("playerColor").value;
+
+  coach("Bấm “Hỏi AI” để được phân tích nước đi tiếp theo.");
+
+  render();
+}
+
+document.getElementById("newGame").onclick = newGame;
+
+document.getElementById("undo").onclick = () => {
+  game.undo();
+
+  if (game.turn() !== playerColor) {
+    game.undo();
+  }
+
+  selected = null;
+  render();
+  clearSuggestions();
+};
+
+askAIButton.onclick = askAI;
+
+newGame(); ${top[0].move.san} — ${top[0].reason}.`);
 }
 
 function buildReason(move, color) {
