@@ -9,16 +9,92 @@ const statusEl = document.getElementById("status");
 const coachEl = document.getElementById("coachMessage");
 const movesEl = document.getElementById("moves");
 const suggestionsEl = document.getElementById("suggestions");
+const evalWhiteEl = document.getElementById("evalWhite");
+const evalTextEl = document.getElementById("evalText");
+const moveBadgeEl = document.getElementById("moveBadge");
 
 const glyphs = {
   k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟"
 };
 
 const centerSquares = ["d4", "d5", "e4", "e5"];
+
 const developmentSquares = [
   "c3", "f3", "c6", "f6",
   "c4", "f4", "c5", "f5"
 ];
+
+const pieceValues = {
+  p: 100,
+  n: 320,
+  b: 330,
+  r: 500,
+  q: 900,
+  k: 0
+};
+
+const pieceSquare = {
+  p: [
+    0, 0, 0, 0, 0, 0, 0, 0,
+    50, 50, 50, 50, 50, 50, 50, 50,
+    10, 10, 20, 30, 30, 20, 10, 10,
+    5, 5, 10, 25, 25, 10, 5, 5,
+    0, 0, 0, 20, 20, 0, 0, 0,
+    5, -5, -10, 0, 0, -10, -5, 5,
+    5, 10, 10, -20, -20, 10, 10, 5,
+    0, 0, 0, 0, 0, 0, 0, 0
+  ],
+  n: [
+    -50, -40, -30, -30, -30, -30, -40, -50,
+    -40, -20, 0, 0, 0, 0, -20, -40,
+    -30, 0, 10, 15, 15, 10, 0, -30,
+    -30, 5, 15, 20, 20, 15, 5, -30,
+    -30, 0, 15, 20, 20, 15, 0, -30,
+    -30, 5, 10, 15, 15, 10, 5, -30,
+    -40, -20, 0, 5, 5, 0, -20, -40,
+    -50, -40, -30, -30, -30, -30, -40, -50
+  ],
+  b: [
+    -20, -10, -10, -10, -10, -10, -10, -20,
+    -10, 0, 0, 0, 0, 0, 0, -10,
+    -10, 0, 5, 10, 10, 5, 0, -10,
+    -10, 5, 5, 10, 10, 5, 5, -10,
+    -10, 0, 10, 10, 10, 10, 0, -10,
+    -10, 10, 10, 10, 10, 10, 10, -10,
+    -10, 5, 0, 0, 0, 0, 5, -10,
+    -20, -10, -10, -10, -10, -10, -10, -20
+  ],
+  r: [
+    0, 0, 0, 0, 0, 0, 0, 0,
+    5, 10, 10, 10, 10, 10, 10, 5,
+    -5, 0, 0, 0, 0, 0, 0, -5,
+    -5, 0, 0, 0, 0, 0, 0, -5,
+    -5, 0, 0, 0, 0, 0, 0, -5,
+    -5, 0, 0, 0, 0, 0, 0, -5,
+    -5, 0, 0, 0, 0, 0, 0, -5,
+    0, 0, 0, 5, 5, 0, 0, 0
+  ],
+  q: [
+    -20, -10, -10, -5, -5, -10, -10, -20,
+    -10, 0, 0, 0, 0, 0, 0, -10,
+    -10, 0, 5, 5, 5, 5, 0, -10,
+    -5, 0, 5, 5, 5, 5, 0, -5,
+    0, 0, 5, 5, 5, 5, 0, -5,
+    -10, 5, 5, 5, 5, 5, 0, -10,
+    -10, 0, 5, 0, 0, 0, 0, -10,
+    -20, -10, -10, -5, -5, -10, -10, -20
+  ],
+  k: [
+    -30, -40, -40, -50, -50, -40, -40, -30,
+    -30, -40, -40, -50, -50, -40, -40, -30,
+    -30, -40, -40, -50, -50, -40, -40, -30,
+    -30, -40, -40, -50, -50, -40, -40, -30,
+    -20, -30, -30, -40, -40, -30, -30, -20,
+    -10, -20, -20, -20, -20, -20, -20, -10,
+    20, 20, 0, 0, 0, 0, 20, 20,
+    20, 30, 10, 0, 0, 10, 30, 20
+  ]
+};
 
 function render() {
   boardEl.innerHTML = "";
@@ -83,6 +159,7 @@ function render() {
   }
 
   updateStatus();
+  updateEvalBar();
 }
 
 function onSquareClick(square) {
@@ -96,7 +173,7 @@ function onSquareClick(square) {
   if (selected) {
     const move = game
       .moves({ square: selected, verbose: true })
-      .find(m => m.to === square);
+      .find(item => item.to === square);
 
     if (move) {
       makeMove(move);
@@ -114,21 +191,46 @@ function onSquareClick(square) {
 }
 
 function makeMove(move) {
+  const colorBefore = game.turn();
+
+  const candidates = game.moves({ verbose: true }).map(candidate => {
+    game.move(candidate);
+
+    const score = -search(3, -Infinity, Infinity);
+
+    game.undo();
+
+    return {
+      move: candidate,
+      score
+    };
+  });
+
+  candidates.sort((a, b) => b.score - a.score);
+
+  const bestScore = candidates[0].score;
+  const chosen = candidates.find(item => item.move.san === move.san);
+  const chosenScore = chosen ? chosen.score : bestScore;
+  const loss = Math.max(0, bestScore - chosenScore);
+
   game.move(move);
   selected = null;
 
   render();
   logMove(move.san);
+  showMoveBadge(move, loss, colorBefore);
+  updateLiveCoach();
 
   if (game.game_over()) {
-    coach(game.in_checkmate()
-      ? "Chiếu hết. Xem lại nước cuối cùng để tìm điểm sai."
-      : "Ván kết thúc.");
+    coach(
+      game.in_checkmate()
+        ? "Chiếu hết. Xem lại nước cuối để tìm điểm sai."
+        : "Ván kết thúc."
+    );
+
     clearSuggestions();
     return;
   }
-
-  updateLiveCoach();
 
   if (game.turn() !== playerColor) {
     busy = true;
@@ -147,18 +249,11 @@ function botMove() {
 
   let choice;
 
-  if (level === 1 && Math.random() < 0.30) {
+  if (level === 1 && Math.random() < 0.25) {
     choice = moves[Math.floor(Math.random() * moves.length)];
   } else {
-    const depth =
-      level === 1 ? 1 :
-      level === 2 ? 2 :
-      level === 3 ? 2 :
-      level === 4 ? 3 : 3;
-
-    const noise =
-      level >= 4 ? 0.08 :
-      level === 3 ? 0.18 : 0.30;
+    const depth = level === 1 ? 2 : level === 2 ? 3 : 4;
+    const noise = level === 1 ? 0.22 : level === 2 ? 0.05 : 0;
 
     choice = bestMove(moves, depth, noise);
   }
@@ -168,32 +263,46 @@ function botMove() {
 }
 
 function bestMove(moves, depth, noise) {
-  let best = null;
-  let bestScore = -Infinity;
-
-  for (const move of moves) {
+  const scored = moves.map(move => {
     game.move(move);
 
     const score = -search(depth - 1, -Infinity, Infinity);
 
     game.undo();
 
-    const noisyScore = noise
-      ? score + (Math.random() - 0.5) * noise * 10
-      : score;
+    return {
+      move,
+      score
+    };
+  });
 
-    if (noisyScore > bestScore) {
-      bestScore = noisyScore;
-      best = move;
-    }
+  scored.sort((a, b) => b.score - a.score);
+
+  if (noise > 0) {
+    const pool = scored.slice(
+      0,
+      Math.max(2, Math.round(scored.length * 0.25))
+    );
+
+    return pool[Math.floor(Math.random() * pool.length)].move;
   }
 
-  return best || moves[0];
+  return scored[0].move;
 }
 
 function search(depth, alpha, beta) {
-  if (depth <= 0 || game.game_over()) {
-    return evaluate();
+  if (game.game_over()) {
+    if (game.in_checkmate()) {
+      const mateScore = 100000 - game.history().length;
+
+      return game.turn() === "w" ? -mateScore : mateScore;
+    }
+
+    return 0;
+  }
+
+  if (depth <= 0) {
+    return quiescence(alpha, beta);
   }
 
   const moves = game.moves({ verbose: true });
@@ -203,7 +312,12 @@ function search(depth, alpha, beta) {
 
     for (const move of moves) {
       game.move(move);
-      value = Math.max(value, search(depth - 1, alpha, beta));
+
+      value = Math.max(
+        value,
+        search(depth - 1, alpha, beta)
+      );
+
       game.undo();
 
       alpha = Math.max(alpha, value);
@@ -218,7 +332,12 @@ function search(depth, alpha, beta) {
 
   for (const move of moves) {
     game.move(move);
-    value = Math.min(value, search(depth - 1, alpha, beta));
+
+    value = Math.min(
+      value,
+      search(depth - 1, alpha, beta)
+    );
+
     game.undo();
 
     beta = Math.min(beta, value);
@@ -229,47 +348,80 @@ function search(depth, alpha, beta) {
   return value;
 }
 
+function quiescence(alpha, beta) {
+  const standPat = evaluate();
+
+  if (game.turn() === "w") {
+    if (standPat >= beta) return beta;
+    alpha = Math.max(alpha, standPat);
+  } else {
+    if (standPat <= alpha) return alpha;
+    beta = Math.min(beta, standPat);
+  }
+
+  const captures = game
+    .moves({ verbose: true })
+    .filter(move => move.captured || move.promotion);
+
+  for (const move of captures) {
+    game.move(move);
+
+    const score = -quiescence(-beta, -alpha);
+
+    game.undo();
+
+    if (game.turn() === "w") {
+      if (score >= beta) return beta;
+      alpha = Math.max(alpha, score);
+    } else {
+      if (score <= alpha) return alpha;
+      beta = Math.min(beta, score);
+    }
+  }
+
+  return game.turn() === "w" ? alpha : beta;
+}
+
 function evaluate() {
   if (game.in_checkmate()) {
-    return game.turn() === "w" ? -9999 : 9999;
+    return game.turn() === "w" ? -100000 : 100000;
   }
 
   if (game.in_draw() || game.in_stalemate()) {
     return 0;
   }
 
-  const values = {
-    p: 100,
-    n: 320,
-    b: 330,
-    r: 500,
-    q: 900,
-    k: 0
-  };
-
   let score = 0;
+  const board = game.board();
 
-  for (const row of game.board()) {
-    for (const piece of row) {
-      if (piece) {
-        score += (piece.color === "w" ? 1 : -1) * values[piece.type];
-      }
+  for (let row = 0; row < 8; row++) {
+    for (let col = 0; col < 8; col++) {
+      const piece = board[row][col];
+
+      if (!piece) continue;
+
+      const material = pieceValues[piece.type];
+
+      const index = piece.color === "w"
+        ? row * 8 + col
+        : (7 - row) * 8 + col;
+
+      const positional =
+        piece.type === "k" ? 0 : pieceSquare[piece.type][index];
+
+      score +=
+        (piece.color === "w" ? 1 : -1) *
+        (material + positional);
     }
   }
 
-  const fen = game.fen();
-
-  score += count(fen, "N") * 8;
-  score += count(fen, "B") * 8;
+  if (game.in_check()) {
+    score += game.turn() === "w" ? -25 : 25;
+  }
 
   return game.turn() === "w" ? score : -score;
 }
 
-function count(text, character) {
-  return (text.match(new RegExp(character, "g")) || []).length;
-}
-
-/* AI phân tích trực tiếp thế cờ hiện tại */
 function updateLiveCoach() {
   const color = game.turn();
   const legalMoves = game.moves({ verbose: true });
@@ -282,12 +434,16 @@ function updateLiveCoach() {
   const candidates = legalMoves.map(move => {
     game.move(move);
 
-    const score = -search(2, -Infinity, Infinity);
+    const score = -search(3, -Infinity, Infinity);
     const reason = buildReason(move, color);
 
     game.undo();
 
-    return { move, score, reason };
+    return {
+      move,
+      score,
+      reason
+    };
   });
 
   candidates.sort((a, b) => b.score - a.score);
@@ -298,7 +454,6 @@ function updateLiveCoach() {
   coach(`Nước ưu tiên: ${top[0].move.san} — ${top[0].reason}.`);
 }
 
-/* Lý giải ngắn, tạo trực tiếp từ đặc điểm nước đi */
 function buildReason(move, color) {
   const tags = [];
 
@@ -337,6 +492,175 @@ function buildReason(move, color) {
   return tags.slice(0, 2).join(" · ");
 }
 
+function renderSuggestions(top) {
+  suggestionsEl.innerHTML = "";
+
+  top.forEach((item, index) => {
+    const element = document.createElement("div");
+    element.className = "suggestion";
+
+    element.innerHTML = `
+      <div class="suggestion-main">
+        <div class="suggestion-move">
+          ${index + 1}. ${item.move.san}
+        </div>
+        <div class="suggestion-reason">
+          ${item.reason}
+        </div>
+      </div>
+      <div class="suggestion-score">
+        ${formatScore(item.score)}
+      </div>
+    `;
+
+    element.onclick = () => makeMove(item.move);
+
+    suggestionsEl.appendChild(element);
+  });
+}
+
+function clearSuggestions() {
+  suggestionsEl.innerHTML = "";
+}
+
+function updateEvalBar() {
+  const turn = game.turn();
+  const score = evaluate();
+  const whiteScore = turn === "w" ? score : -score;
+
+  const percent = 50 + Math.max(-45, Math.min(45, whiteScore / 22));
+
+  evalWhiteEl.style.width = `${percent}%`;
+
+  evalTextEl.textContent =
+    whiteScore > 0 ? `+${(whiteScore / 100).toFixed(2)}` :
+    whiteScore < 0 ? (whiteScore / 100).toFixed(2) : "0.00";
+}
+
+function showMoveBadge(move, loss, color) {
+  const result = classifyMove(move, loss, color);
+
+  moveBadgeEl.className = `move-badge ${result.className}`;
+  moveBadgeEl.textContent = `${result.label} · ${result.reason}`;
+  moveBadgeEl.classList.remove("hidden");
+
+  setTimeout(() => {
+    moveBadgeEl.classList.add("hidden");
+  }, 4200);
+}
+
+function classifyMove(move, loss, color) {
+  const isSacrifice = isSacrificeMove(move, color);
+
+  const isTactical =
+    game.in_check() ||
+    move.captured ||
+    move.promotion ||
+    move.flags.includes("k") ||
+    move.flags.includes("q");
+
+  if (isSacrifice && loss <= 30) {
+    return {
+      className: "badge-brilliant",
+      label: "Thiên tài‼️",
+      reason: "Thí quân có mục đích"
+    };
+  }
+
+  if (loss <= 10 && isTactical) {
+    return {
+      className: "badge-great",
+      label: "Tuyệt vời👍",
+      reason: tacticalReason(move)
+    };
+  }
+
+  if (loss <= 10) {
+    return {
+      className: "badge-best",
+      label: "Tốt nhất⭐",
+      reason: "Lựa chọn tối ưu"
+    };
+  }
+
+  if (loss <= 30) {
+    return {
+      className: "badge-good",
+      label: "Tuyệt vời❗",
+      reason: "Rất mạnh"
+    };
+  }
+
+  if (loss <= 70) {
+    return {
+      className: "badge-good",
+      label: "Chuẩn ✅",
+      reason: "Nước ổn"
+    };
+  }
+
+  if (loss <= 140) {
+    return {
+      className: "badge-inaccuracy",
+      label: "Chưa chính xác⁉️",
+      reason: "Bỏ lỡ phương án tốt hơn"
+    };
+  }
+
+  if (loss <= 280) {
+    return {
+      className: "badge-mistake",
+      label: "Sai lầm❓",
+      reason: "Thế cờ xấu đi"
+    };
+  }
+
+  return {
+    className: "badge-blunder",
+    label: "Nhảm❓❓",
+    reason: lossReason(move)
+  };
+}
+
+function tacticalReason(move) {
+  if (game.in_check()) return "Tạo chiếu";
+  if (move.promotion) return "Phong cấp";
+  if (move.captured) return `Ăn ${pieceName(move.captured)}`;
+  if (move.flags.includes("k") || move.flags.includes("q")) return "Nhập thành";
+
+  return "Tạo đe dọa";
+}
+
+function lossReason(move) {
+  if (move.captured) {
+    return `Mất ${pieceName(move.captured)}`;
+  }
+
+  if (game.in_check()) {
+    return "Mở đường Vua";
+  }
+
+  return "Mất ưu thế lớn";
+}
+
+function isSacrificeMove(move, color) {
+  if (!move.captured) return false;
+
+  const gained = pieceValues[move.captured] || 0;
+
+  if (gained < 300) return false;
+
+  game.move(move);
+
+  const attacked = game.moves({
+    verbose: true
+  }).some(candidate => candidate.to === move.to);
+
+  game.undo();
+
+  return attacked;
+}
+
 function pieceName(type) {
   const names = {
     p: "Tốt",
@@ -350,33 +674,6 @@ function pieceName(type) {
   return names[type] || "quân";
 }
 
-function renderSuggestions(top) {
-  suggestionsEl.innerHTML = "";
-
-  top.forEach((item, index) => {
-    const element = document.createElement("div");
-    element.className = "suggestion";
-
-    const score = formatScore(item.score);
-
-    element.innerHTML = `
-      <div class="suggestion-main">
-        <div class="suggestion-move">
-          ${index + 1}. ${item.move.san}
-        </div>
-        <div class="suggestion-reason">
-          ${item.reason}
-        </div>
-      </div>
-      <div class="suggestion-score">${score}</div>
-    `;
-
-    element.onclick = () => makeMove(item.move);
-
-    suggestionsEl.appendChild(element);
-  });
-}
-
 function formatScore(score) {
   const value = score / 100;
 
@@ -384,10 +681,6 @@ function formatScore(score) {
   if (value < 0) return value.toFixed(2);
 
   return "0.00";
-}
-
-function clearSuggestions() {
-  suggestionsEl.innerHTML = "";
 }
 
 function coach(text) {
@@ -447,4 +740,4 @@ document.getElementById("undo").onclick = () => {
   updateLiveCoach();
 };
 
-newGame();
+newGame();me();
