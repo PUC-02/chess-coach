@@ -24,13 +24,23 @@
       <div id="board"></div>
     </div>
 
+    <div class="eval-bar-wrap">
+      <div class="eval-labels">
+        <span>Đen</span>
+        <span id="evalText">0.00</span>
+        <span>Trắng</span>
+      </div>
+
+      <div class="eval-bar">
+        <div id="evalWhite" class="eval-white"></div>
+      </div>
+    </div>
+
     <div class="toolbar">
       <select id="level" aria-label="Mức máy">
-        <option value="1">Level 1 · 1500</option>
-        <option value="2">Level 2 · 1800</option>
-        <option value="3">Level 3 · 2200</option>
-        <option value="4">Level 4 · 2600</option>
-        <option value="5">Level 5 · 3000+</option>
+        <option value="1">Cơ bản · Người bình thường</option>
+        <option value="2">Chuyên nghiệp · Nhìn xa</option>
+        <option value="3">Đại kiện tướng · Bậc thầy</option>
       </select>
 
       <select id="playerColor" aria-label="Màu cờ">
@@ -43,6 +53,8 @@
     </div>
 
     <div id="status" class="status">Trắng đi trước</div>
+
+    <div id="moveBadge" class="move-badge hidden"></div>
   </section>
 
   <section class="coach-card">
