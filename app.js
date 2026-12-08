@@ -10,13 +10,15 @@ const coachEl = document.getElementById("coachMessage");
 const movesEl = document.getElementById("moves");
 const suggestionsEl = document.getElementById("suggestions");
 
-const symbols = {
-  p: "♙", n: "♘", b: "♗", r: "♖", q: "♕", k: "♔",
-  P: "♙", N: "♘", B: "♗", R: "♖", Q: "♕", K: "♔"
+const glyphs = {
+  k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟"
 };
 
 const centerSquares = ["d4", "d5", "e4", "e5"];
-const developmentSquares = ["c3", "c6", "f3", "f6", "c4", "c5", "f4", "f5"];
+const developmentSquares = [
+  "c3", "f3", "c6", "f6",
+  "c4", "f4", "c5", "f5"
+];
 
 function render() {
   boardEl.innerHTML = "";
@@ -25,17 +27,35 @@ function render() {
 
   for (let row = 0; row < 8; row++) {
     for (let col = 0; col < 8; col++) {
-      const square = String.fromCharCode(97 + col) + (8 - row);
+      const file = String.fromCharCode(97 + col);
+      const rank = 8 - row;
+      const square = file + rank;
 
       const cell = document.createElement("div");
       cell.className = "square " + (((row + col) % 2) ? "dark" : "light");
       cell.dataset.square = square;
 
+      if (rank === 1) {
+        cell.insertAdjacentHTML(
+          "beforeend",
+          `<span class="coord file">${file}</span>`
+        );
+      }
+
+      if (file === "a") {
+        cell.insertAdjacentHTML(
+          "beforeend",
+          `<span class="coord rank">${rank}</span>`
+        );
+      }
+
       const piece = board[row][col];
 
       if (piece) {
-        cell.innerHTML =
-          `<span class="piece ${piece.color}">${symbols[piece.type.toUpperCase()]}</span>`;
+        cell.insertAdjacentHTML(
+          "beforeend",
+          `<span class="piece ${piece.color}">${glyphs[piece.type]}</span>`
+        );
       }
 
       if (selected === square) {
@@ -101,7 +121,9 @@ function makeMove(move) {
   logMove(move.san);
 
   if (game.game_over()) {
-    coach("Ván đã kết thúc. Hãy bấm “Ván mới” để luyện tiếp.");
+    coach(game.in_checkmate()
+      ? "Chiếu hết. Xem lại nước cuối cùng để tìm điểm sai."
+      : "Ván kết thúc.");
     clearSuggestions();
     return;
   }
@@ -110,7 +132,7 @@ function makeMove(move) {
 
   if (game.turn() !== playerColor) {
     busy = true;
-    setTimeout(botMove, 350);
+    setTimeout(botMove, 300);
   }
 }
 
@@ -247,9 +269,9 @@ function count(text, character) {
   return (text.match(new RegExp(character, "g")) || []).length;
 }
 
-/* AI quan sát thế cờ hiện tại và đề xuất nước tiếp theo */
+/* AI phân tích trực tiếp thế cờ hiện tại */
 function updateLiveCoach() {
-  const sideToMove = game.turn();
+  const color = game.turn();
   const legalMoves = game.moves({ verbose: true });
 
   if (!legalMoves.length) {
@@ -257,78 +279,62 @@ function updateLiveCoach() {
     return;
   }
 
-  const analyzed = [];
-
-  for (const move of legalMoves) {
+  const candidates = legalMoves.map(move => {
     game.move(move);
 
     const score = -search(2, -Infinity, Infinity);
-    const reason = explainMove(move, sideToMove);
+    const reason = buildReason(move, color);
 
     game.undo();
 
-    analyzed.push({
-      move,
-      score,
-      reason
-    });
-  }
+    return { move, score, reason };
+  });
 
-  analyzed.sort((a, b) => b.score - a.score);
+  candidates.sort((a, b) => b.score - a.score);
 
-  const topMoves = analyzed.slice(0, 3);
+  const top = candidates.slice(0, 3);
 
-  showSuggestions(topMoves, sideToMove);
-
-  const best = topMoves[0];
-
-  coach(
-    `AI đang quan sát: lượt của ${sideToMove === "w" ? "Trắng" : "Đen"}. ` +
-    `Nước đáng chú ý nhất là ${best.move.san}. ${best.reason} ` +
-    `So với lựa chọn tốt nhất, hãy tránh nước làm mất quân, mở đường Vua hoặc bỏ qua cơ hội tấn công.`
-  );
+  renderSuggestions(top);
+  coach(`Nước ưu tiên: ${top[0].move.san} — ${top[0].reason}.`);
 }
 
-function explainMove(move, color) {
-  const reasons = [];
-
-  if (game.in_check()) {
-    reasons.push("Nước này tạo chiếu, buộc đối phương phải phản ứng ngay.");
-  }
+/* Lý giải ngắn, tạo trực tiếp từ đặc điểm nước đi */
+function buildReason(move, color) {
+  const tags = [];
 
   if (move.captured) {
-    reasons.push(
-      `Nước này ăn ${pieceName(move.captured)}, tăng vật chất và giảm lực lượng đối phương.`
-    );
+    tags.push(`Ăn ${pieceName(move.captured)}`);
+  }
+
+  if (game.in_check()) {
+    tags.push("Tạo chiếu");
   }
 
   if (move.promotion) {
-    reasons.push("Nước này phong cấp Tốt, tạo ra quân mạnh mới.");
+    tags.push("Phong cấp");
   }
 
   if (move.flags.includes("k") || move.flags.includes("q")) {
-    reasons.push("Nước này nhập thành, bảo vệ Vua và kết nối Xe.");
+    tags.push("Nhập thành");
   }
 
   if (centerSquares.includes(move.to)) {
-    reasons.push("Nước này kiểm soát hoặc chiếm trung tâm, giúp quân hoạt động rộng hơn.");
+    tags.push("Kiểm soát trung tâm");
   }
 
   if (developmentSquares.includes(move.to)) {
-    reasons.push("Nước này phát triển quân từ hàng đầu, tăng khả năng tham gia trận đấu.");
+    tags.push("Phát triển quân");
   }
 
   if (move.piece === "q" && game.history().length < 8) {
-    reasons.push("Cẩn thận: đưa Hậu ra sớm có thể bị Mã hoặc Tượng tấn công.");
+    tags.push("Hậu ra sớm");
   }
 
-  if (reasons.length === 0) {
-    reasons.push(
-      "Nước này cải thiện thế cờ theo đánh giá AI: có thể chuẩn bị phát triển, bảo vệ quân hoặc tạo mối đe dọa trong các nước tiếp theo."
-    );
+  if (!tags.length) {
+    tags.push("Cải thiện thế cờ");
   }
 
-  return reasons.slice(0, 3).join(" ");
+  return tags.slice(0, 2).join(" · ");
 }
 
 function pieceName(type) {
@@ -344,35 +350,40 @@ function pieceName(type) {
   return names[type] || "quân";
 }
 
-function showSuggestions(topMoves, color) {
+function renderSuggestions(top) {
   suggestionsEl.innerHTML = "";
 
-  topMoves.forEach((item, index) => {
+  top.forEach((item, index) => {
     const element = document.createElement("div");
     element.className = "suggestion";
 
-    const scoreText =
-      item.score > 0 ? `+${(item.score / 100).toFixed(2)}` :
-      item.score < 0 ? (item.score / 100).toFixed(2) : "0.00";
+    const score = formatScore(item.score);
 
     element.innerHTML = `
-      <div class="suggestion-top">
-        <span class="suggestion-move">
+      <div class="suggestion-main">
+        <div class="suggestion-move">
           ${index + 1}. ${item.move.san}
-        </span>
-        <span class="suggestion-score">${scoreText}</span>
+        </div>
+        <div class="suggestion-reason">
+          ${item.reason}
+        </div>
       </div>
-      <div class="suggestion-reason">
-        ${item.reason}
-      </div>
+      <div class="suggestion-score">${score}</div>
     `;
 
-    element.onclick = () => {
-      makeMove(item.move);
-    };
+    element.onclick = () => makeMove(item.move);
 
     suggestionsEl.appendChild(element);
   });
+}
+
+function formatScore(score) {
+  const value = score / 100;
+
+  if (value > 0) return `+${value.toFixed(2)}`;
+  if (value < 0) return value.toFixed(2);
+
+  return "0.00";
 }
 
 function clearSuggestions() {
@@ -398,7 +409,7 @@ function updateStatus() {
   } else {
     statusEl.textContent =
       (game.turn() === "w" ? "Trắng" : "Đen") + " đi" +
-      (game.in_check() ? " - Chiếu!" : "");
+      (game.in_check() ? " · Chiếu" : "");
   }
 }
 
@@ -411,10 +422,7 @@ function newGame() {
 
   playerColor = document.getElementById("playerColor").value;
 
-  coach(
-    "AI sẽ quan sát từng nước của bạn. Hãy mở bằng e4 hoặc d4, " +
-    "phát triển Mã/Tượng và nhập thành sớm."
-  );
+  coach("Bắt đầu bằng e4 hoặc d4 để tranh trung tâm.");
 
   render();
   updateLiveCoach();
