@@ -3,19 +3,21 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Chess Coach - Luyện cờ với máy</title>
+  <title>Chess Coach - AI quan sát và hướng dẫn</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
 <header>
   <h1>♞ Chess Coach</h1>
-  <p>Luyện khai cuộc, tư duy tấn công và sửa lỗi với máy</p>
+  <p>AI quan sát nước đi hiện tại và gợi ý nước tiếp theo kèm giải thích</p>
 </header>
 
 <main>
   <section class="board-panel">
-    <div id="board"></div>
+    <div class="board-wrap">
+      <div id="board"></div>
+    </div>
 
     <div class="controls">
       <label>
@@ -39,30 +41,23 @@
 
       <button id="newGame">Ván mới</button>
       <button id="undo">Đi lại</button>
-      <button id="hint">Gợi ý</button>
     </div>
 
     <div id="status">Trắng đi trước</div>
   </section>
 
   <section class="coach-panel">
-    <h2>🧠 Coach</h2>
+    <h2>🧠 AI Coach đang quan sát</h2>
     <div id="coachMessage">
-      Hãy phát triển Mã và Tượng, chiếm trung tâm, rồi nhập thành sớm.
-      Tránh đưa Hậu ra quá sớm.
+      Hãy mở bằng e4 hoặc d4 để đấu tranh trung tâm.
+      Sau đó phát triển Mã/Tượng và nhập thành sớm.
     </div>
+
+    <h3>Các nước tiếp theo AI đề xuất</h3>
+    <div id="suggestions"></div>
 
     <h3>Lịch sử nước đi</h3>
     <div id="moves"></div>
-
-    <h3>Nguyên tắc đang luyện</h3>
-    <ul>
-      <li>Chiếm hoặc đấu tranh trung tâm: e4/e5, d4/d5.</li>
-      <li>Phát triển Mã trước Tượng khi có thể.</li>
-      <li>Nhập thành sớm để bảo vệ Vua.</li>
-      <li>Không đưa Hậu ra sớm nếu có thể bị tấn công.</li>
-      <li>Trước khi đi, hỏi: “Nước này làm gì cho quân của tôi?”</li>
-    </ul>
   </section>
 </main>
 
